@@ -160,31 +160,31 @@ export const Header: React.FC<HeaderProps> = ({ onOpenLoginModal }) => {
 
             <div
               className="flex items-center border-l border-slate-200 dark:border-slate-700 pl-2 sm:pl-3 min-w-0 shrink"
-              title="Periode dan Tahun Evaluasi Aktif"
+              title="Tahun dan Periode Evaluasi Aktif"
             >
               <div className="inline-flex items-center gap-0.5 sm:gap-1 px-2 sm:px-2.5 py-1 rounded-lg bg-[#007376]/8 text-[#007376] border border-[#007376]/20 dark:bg-[#06B3BC]/12 dark:text-[#06B3BC] dark:border-[#06B3BC]/30 text-[11px] sm:text-xs font-semibold whitespace-nowrap max-w-[148px] sm:max-w-none overflow-hidden">
                 <select
-                  aria-label="Pilih Periode Evaluasi"
-                  value={selectedPeriod}
-                  onChange={(e) => setSelectedPeriod(e.target.value)}
-                  className="bg-transparent text-inherit font-semibold focus:outline-hidden cursor-pointer pr-0.5 min-w-0 truncate dark:[color-scheme:dark]"
+                  aria-label="Pilih Tahun Evaluasi"
+                  value={selectedYear}
+                  onChange={(e) => setSelectedYear(e.target.value)}
+                  className="bg-transparent text-inherit font-semibold focus:outline-hidden cursor-pointer pr-0.5 tabular-nums shrink-0 dark:[color-scheme:dark]"
                 >
-                  {periodOptions.map((period) => (
-                    <option key={period} value={period} className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
-                      {period}
+                  {yearOptions.map((year) => (
+                    <option key={year} value={year} className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
+                      {year}
                     </option>
                   ))}
                 </select>
                 <span className="opacity-50 shrink-0">-</span>
                 <select
-                  aria-label="Pilih Tahun Evaluasi"
-                  value={selectedYear}
-                  onChange={(e) => setSelectedYear(e.target.value)}
-                  className="bg-transparent text-inherit font-semibold focus:outline-hidden cursor-pointer tabular-nums shrink-0 dark:[color-scheme:dark]"
+                  aria-label="Pilih Periode Evaluasi"
+                  value={selectedPeriod}
+                  onChange={(e) => setSelectedPeriod(e.target.value)}
+                  className="bg-transparent text-inherit font-semibold focus:outline-hidden cursor-pointer min-w-0 truncate dark:[color-scheme:dark]"
                 >
-                  {yearOptions.map((year) => (
-                    <option key={year} value={year} className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
-                      {year}
+                  {periodOptions.map((period) => (
+                    <option key={period} value={period} className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
+                      {period}
                     </option>
                   ))}
                 </select>
