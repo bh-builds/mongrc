@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { useGRC } from '../context/GRCContext';
 import { INDICATOR_METAS } from '../data/baselineData';
 import { IndicatorMeta, SatkerCategory, SatkerData } from '../types/mongrc';
@@ -18,6 +18,8 @@ import {
   Search,
   Info,
   RotateCcw,
+  ChevronDown,
+  Check,
 } from 'lucide-react';
 
 type ScopeType = 'all' | 'class' | 'satker';
@@ -158,16 +160,40 @@ export const TrendComparisonView: React.FC = () => {
     appConfig,
   } = useGRC();
 
-  const [trenYearSelection, setTrenYearSelection] = useState<string>(
-    () => selectedYear || appConfig.evaluationYear || String(new Date().getFullYear())
-  );
+  const [trenYearSelection, setTrenYearSelection] = useState<string>(ALL_PERIODS_OPTION);
+  const [isYearMenuOpen, setIsYearMenuOpen] = useState(false);
+  const prevSelectedYearRef = useRef<string>(selectedYear);
+  const yearDropdownRef = useRef<HTMLDivElement>(null);
 
-  // Keep Tren selection synced if user changes Tahun in the global top header
+  // Default to Semua periode on mount; sync only when global header Tahun is actively changed
   useEffect(() => {
-    if (selectedYear) {
+    if (selectedYear && selectedYear !== prevSelectedYearRef.current) {
+      prevSelectedYearRef.current = selectedYear;
       setTrenYearSelection(selectedYear);
     }
   }, [selectedYear]);
+
+  useEffect(() => {
+    if (!isYearMenuOpen) return;
+    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
+      if (yearDropdownRef.current && !yearDropdownRef.current.contains(event.target as Node)) {
+        setIsYearMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsYearMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isYearMenuOpen]);
 
   const isAllPeriods = trenYearSelection === ALL_PERIODS_OPTION;
 
@@ -527,6 +553,7 @@ export const TrendComparisonView: React.FC = () => {
   const handleYearDropdownChange = (val: string) => {
     setTrenYearSelection(val);
     if (val !== ALL_PERIODS_OPTION) {
+      prevSelectedYearRef.current = val;
       setSelectedYear(val);
     }
   };
@@ -622,26 +649,96 @@ export const TrendComparisonView: React.FC = () => {
         </div>
 
         {/* Tren Year / All-Periods Switcher */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div ref={yearDropdownRef} className="relative flex items-center gap-2 shrink-0">
           <label
             htmlFor="tren-year-select"
             className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap"
           >
             Tahun Evaluasi:
           </label>
-          <select
-            id="tren-year-select"
-            value={trenYearSelection}
-            onChange={(e) => handleYearDropdownChange(e.target.value)}
-            className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-[#007376]/30 dark:focus:ring-[#06B3BC]/40 cursor-pointer tabular-nums"
-          >
-            <option value={ALL_PERIODS_OPTION}>🟢 Semua periode</option>
-            {yearOptions.map((yr) => (
-              <option key={yr} value={yr}>
-                {yr}
-              </option>
-            ))}
-          </select>
+          <div className="relative">
+            <button
+              id="tren-year-select"
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={isYearMenuOpen}
+              onClick={() => setIsYearMenuOpen((prev) => !prev)}
+              className="inline-flex items-center justify-between gap-2.5 min-w-[156px] px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:border-[#007376]/60 dark:hover:border-[#06B3BC]/60 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#007376]/30 dark:focus-visible:ring-[#06B3BC]/40 cursor-pointer tabular-nums whitespace-nowrap transition-colors"
+            >
+              <span className="inline-flex items-center gap-2">
+                {isAllPeriods && (
+                  <span
+                    className="w-2 h-2 rounded-full bg-[#16AF97] shrink-0"
+                    aria-hidden="true"
+                  />
+                )}
+                <span>{isAllPeriods ? 'Semua periode' : trenYearSelection}</span>
+              </span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0 transition-transform duration-150 ${
+                  isYearMenuOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {isYearMenuOpen && (
+              <div
+                role="listbox"
+                aria-label="Pilih Tahun Evaluasi"
+                className="absolute right-0 top-full mt-1.5 w-48 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-lg z-40"
+              >
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={isAllPeriods}
+                  onClick={() => {
+                    handleYearDropdownChange(ALL_PERIODS_OPTION);
+                    setIsYearMenuOpen(false);
+                  }}
+                  className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                    isAllPeriods
+                      ? 'bg-[#007376]/10 dark:bg-[#06B3BC]/15 text-[#007376] dark:text-[#06B3BC] font-semibold'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 font-medium'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <span
+                      className="w-2 h-2 rounded-full bg-[#16AF97] shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>Semua periode</span>
+                  </span>
+                  {isAllPeriods && <Check className="w-3.5 h-3.5 shrink-0" />}
+                </button>
+
+                <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+
+                {yearOptions.map((yr) => {
+                  const selected = !isAllPeriods && trenYearSelection === yr;
+                  return (
+                    <button
+                      key={yr}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() => {
+                        handleYearDropdownChange(yr);
+                        setIsYearMenuOpen(false);
+                      }}
+                      className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
+                        selected
+                          ? 'bg-[#007376]/10 dark:bg-[#06B3BC]/15 text-[#007376] dark:text-[#06B3BC] font-semibold'
+                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 font-medium'
+                      }`}
+                    >
+                      <span>{yr}</span>
+                      {selected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
