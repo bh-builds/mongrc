@@ -81,9 +81,10 @@
 
 /* Kemenkes-themed animated checkbox (adapted from Uiverse .ui-checkbox) */
 .ui-checkbox {
-  --primary-color: var(--brand-teal, #007376);
-  --secondary-color: #ffffff;
-  --primary-hover-color: var(--brand-mint, #16AF97);
+  --primary-color: var(--brand-mint, #16AF97);
+  --primary-hover-color: #129681;
+  --checkbox-bg: #ffffff;
+  --checkmark-color: #ffffff;
   /* checkbox */
   --checkbox-diameter: 20px;
   --checkbox-border-radius: 5px;
@@ -95,9 +96,10 @@
 }
 
 .dark .ui-checkbox {
-  --primary-color: var(--brand-cyan, #06B3BC);
-  --secondary-color: #0f172a;
-  --primary-hover-color: var(--brand-mint, #16AF97);
+  --primary-color: var(--brand-mint, #16AF97);
+  --primary-hover-color: #129681;
+  --checkbox-bg: #0f172a;
+  --checkmark-color: #ffffff;
   --checkbox-border-color: #475569;
 }
 
@@ -117,7 +119,7 @@
   width: var(--checkbox-diameter);
   height: var(--checkbox-diameter);
   border-radius: var(--checkbox-border-radius);
-  background: var(--secondary-color);
+  background: var(--checkbox-bg);
   border: var(--checkbox-border-width) var(--checkbox-border-style) var(--checkbox-border-color);
   -webkit-transition: all 0.3s;
   -o-transition: all 0.3s;
@@ -150,8 +152,8 @@
   position: absolute;
   width: 4px;
   height: 7px;
-  border-right: 2px solid var(--secondary-color);
-  border-bottom: 2px solid var(--secondary-color);
+  border-right: 2px solid var(--checkmark-color);
+  border-bottom: 2px solid var(--checkmark-color);
   -webkit-transform: translate(-50%, -50%) rotate(45deg) scale(0);
   -ms-transform: translate(-50%, -50%) rotate(45deg) scale(0);
   transform: translate(-50%, -50%) rotate(45deg) scale(0);
@@ -167,12 +169,12 @@
 
 .ui-checkbox:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px rgba(0, 115, 118, 0.25);
+  box-shadow: 0 0 0 2px rgba(22, 175, 151, 0.3);
   border-color: var(--primary-color);
 }
 
 .dark .ui-checkbox:focus-visible {
-  box-shadow: 0 0 0 2px rgba(6, 179, 188, 0.3);
+  box-shadow: 0 0 0 2px rgba(22, 175, 151, 0.35);
 }
 
 .ui-checkbox:checked {
