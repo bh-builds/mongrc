@@ -37,6 +37,48 @@ const PERIOD_SORT_PRIORITY = new Map<string, number>([
   ['tahunan', 7],
 ]);
 
+export const QUARTERLY_PERIODS = [
+  'Triwulan I',
+  'Triwulan II',
+  'Triwulan III',
+  'Triwulan IV',
+] as const;
+
+export type CanonicalQuarter = (typeof QUARTERLY_PERIODS)[number];
+
+const QUARTER_ALIAS_MAP = new Map<string, CanonicalQuarter>([
+  ['triwulan i', 'Triwulan I'],
+  ['triwulan 1', 'Triwulan I'],
+  ['tw i', 'Triwulan I'],
+  ['tw 1', 'Triwulan I'],
+  ['tw1', 'Triwulan I'],
+  ['q1', 'Triwulan I'],
+  ['triwulan ii', 'Triwulan II'],
+  ['triwulan 2', 'Triwulan II'],
+  ['tw ii', 'Triwulan II'],
+  ['tw 2', 'Triwulan II'],
+  ['tw2', 'Triwulan II'],
+  ['q2', 'Triwulan II'],
+  ['triwulan iii', 'Triwulan III'],
+  ['triwulan 3', 'Triwulan III'],
+  ['tw iii', 'Triwulan III'],
+  ['tw 3', 'Triwulan III'],
+  ['tw3', 'Triwulan III'],
+  ['q3', 'Triwulan III'],
+  ['triwulan iv', 'Triwulan IV'],
+  ['triwulan 4', 'Triwulan IV'],
+  ['tw iv', 'Triwulan IV'],
+  ['tw 4', 'Triwulan IV'],
+  ['tw4', 'Triwulan IV'],
+  ['q4', 'Triwulan IV'],
+]);
+
+export function normalizeQuarterLabel(raw: unknown): CanonicalQuarter | null {
+  const token = normalizeTextToken(raw);
+  if (!token) return null;
+  return QUARTER_ALIAS_MAP.get(token) ?? null;
+}
+
 export function isValidNumericScore(val: unknown): val is number {
   return typeof val === 'number' && Number.isFinite(val);
 }
@@ -744,3 +786,188 @@ export function parseCSVToSatkers(
 
   return { satkers: parsedSatkers, errors };
 }
+
+export interface QuarterBucket {
+  quarter: CanonicalQuarter;
+  shortLabel: 'TW I' | 'TW II' | 'TW III' | 'TW IV';
+  rows: SatkerData[];
+}
+
+const SHORT_QUARTER_LABEL: Record<CanonicalQuarter, QuarterBucket['shortLabel']> = {
+  'Triwulan I': 'TW I',
+  'Triwulan II': 'TW II',
+  'Triwulan III': 'TW III',
+  'Triwulan IV': 'TW IV',
+};
+
+/**
+ * Group and deduplicate SatkerData rows into canonical Triwulan I-IV buckets for a target year.
+ */
+export function groupSatkersByQuarter(
+  allSatkers: SatkerData[],
+  year: string,
+  fallbackYear?: string,
+  fallbackPeriod?: string
+): QuarterBucket[] {
+  const targetYear = normalizeTextToken(year);
+  const byQuarter = new Map<CanonicalQuarter, Map<number, SatkerData>>();
+
+  for (const q of QUARTERLY_PERIODS) {
+    byQuarter.set(q, new Map<number, SatkerData>());
+  }
+
+  for (let i = 0; i < allSatkers.length; i++) {
+    const row = allSatkers[i];
+    const rowYear = normalizeTextToken(row.year || fallbackYear || year);
+    if (targetYear && rowYear && rowYear !== targetYear) continue;
+
+    const quarter = normalizeQuarterLabel(row.evaluationPeriod || fallbackPeriod);
+    if (!quarter) continue;
+
+    const bucketMap = byQuarter.get(quarter);
+    if (bucketMap) {
+      bucketMap.set(row.no, row);
+    }
+  }
+
+  return QUARTERLY_PERIODS.map((quarter) => ({
+    quarter,
+    shortLabel: SHORT_QUARTER_LABEL[quarter],
+    rows: Array.from(byQuarter.get(quarter)?.values() ?? []).sort((a, b) => a.no - b.no),
+  }));
+}
+
+export interface ChronologicalPeriodBucket {
+  key: string;
+  year: string;
+  period: string;
+  label: string;
+  shortLabel: string;
+  compactLabel: string;
+  rows: SatkerData[];
+}
+
+function normalizePeriodDisplayLabel(raw: unknown): string {
+  const quarter = normalizeQuarterLabel(raw);
+  if (quarter) return quarter;
+  const token = normalizeTextToken(raw);
+  if (token === 'semester i' || token === 'semester 1') return 'Semester I';
+  if (token === 'semester ii' || token === 'semester 2') return 'Semester II';
+  if (token === 'tahunan') return 'Tahunan';
+  return String(raw ?? '').trim().replace(/\s+/g, ' ');
+}
+
+function formatCompactPeriodName(period: string): string {
+  const quarter = normalizeQuarterLabel(period);
+  if (quarter) return SHORT_QUARTER_LABEL[quarter];
+  const token = normalizeTextToken(period);
+  if (token === 'semester i' || token === 'semester 1') return 'Sem I';
+  if (token === 'semester ii' || token === 'semester 2') return 'Sem II';
+  return period;
+}
+
+/**
+ * Group and deduplicate all populated SatkerData rows chronologically across all spanning years and evaluation periods.
+ */
+export function groupSatkersAllPeriodsChronological(
+  allSatkers: SatkerData[],
+  fallbackYear?: string,
+  fallbackPeriod?: string
+): ChronologicalPeriodBucket[] {
+  const bucketMap = new Map<
+    string,
+    { year: string; period: string; rowsByNo: Map<number, SatkerData> }
+  >();
+
+  for (let i = 0; i < allSatkers.length; i++) {
+    const row = allSatkers[i];
+    const yr = String(row.year || fallbackYear || '').trim();
+    const pdRaw = String(row.evaluationPeriod || fallbackPeriod || '').trim();
+    const pd = normalizePeriodDisplayLabel(pdRaw);
+    if (!yr && !pd) continue;
+
+    const yrToken = normalizeTextToken(yr);
+    const pdToken = normalizeTextToken(pd);
+    const key = `${yrToken}__${pdToken}`;
+
+    let entry = bucketMap.get(key);
+    if (!entry) {
+      entry = {
+        year: yr || '-',
+        period: pd || '-',
+        rowsByNo: new Map<number, SatkerData>(),
+      };
+      bucketMap.set(key, entry);
+    }
+    entry.rowsByNo.set(row.no, row);
+  }
+
+  return Array.from(bucketMap.entries())
+    .map(([key, entry]) => {
+      const rows = Array.from(entry.rowsByNo.values()).sort((a, b) => a.no - b.no);
+      const compactPeriod = formatCompactPeriodName(entry.period);
+      return {
+        key,
+        year: entry.year,
+        period: entry.period,
+        label: entry.year !== '-' ? `${entry.period} ${entry.year}` : entry.period,
+        shortLabel: entry.year !== '-' ? `${compactPeriod} ${entry.year}` : compactPeriod,
+        compactLabel: entry.year !== '-' ? `${compactPeriod} '${entry.year.slice(-2)}` : compactPeriod,
+        rows,
+      };
+    })
+    .filter((b) => b.rows.length > 0)
+    .sort((a, b) => {
+      const yearCmp = a.year.localeCompare(b.year, undefined, { numeric: true });
+      if (yearCmp !== 0) return yearCmp;
+      return compareEvaluationPeriods(a.period, b.period);
+    });
+}
+
+export function computeQuarterCompositeAverage(rows: SatkerData[]): {
+  value: number | null;
+  evaluatedCount: number;
+} {
+  let sum = 0;
+  let count = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const avg = rows[i].average;
+    if (isValidNumericScore(avg)) {
+      sum += avg;
+      count += 1;
+    }
+  }
+  return {
+    value: count > 0 ? round2(sum / count) : null,
+    evaluatedCount: count,
+  };
+}
+
+export function computeQuarterIndicatorAverage(
+  rows: SatkerData[],
+  meta: IndicatorMeta
+): {
+  rawValue: number | null;
+  normalizedValue: number | null;
+  evaluatedCount: number;
+} {
+  let rawSum = 0;
+  let count = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const val = rows[i][meta.key];
+    if (isValidNumericScore(val)) {
+      rawSum += val;
+      count += 1;
+    }
+  }
+  if (count === 0) {
+    return { rawValue: null, normalizedValue: null, evaluatedCount: 0 };
+  }
+  const rawAvg = round2(rawSum / count);
+  return {
+    rawValue: rawAvg,
+    normalizedValue: calculateNormalizedPercentage(meta, rawAvg),
+    evaluatedCount: count,
+  };
+}
+

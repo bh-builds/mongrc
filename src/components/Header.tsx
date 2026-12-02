@@ -16,7 +16,8 @@ import {
   Table2,
   Check,
   Menu,
-  X
+  X,
+  TrendingUp
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -97,7 +98,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenLoginModal }) => {
     logout();
   };
 
-  const handleSelectTab = (tab: 'executive' | 'heatmap' | 'spreadsheet' | 'users') => {
+  const handleSelectTab = (tab: 'executive' | 'heatmap' | 'spreadsheet' | 'tren' | 'users') => {
     setActiveTab(tab);
     setShowMobileMenu(false);
   };
@@ -121,13 +122,14 @@ export const Header: React.FC<HeaderProps> = ({ onOpenLoginModal }) => {
       : [selectedYear || appConfig.evaluationYear];
 
   const navItems: Array<{
-    key: 'executive' | 'heatmap' | 'spreadsheet' | 'users';
+    key: 'executive' | 'heatmap' | 'spreadsheet' | 'tren' | 'users';
     label: string;
     icon: React.ReactNode;
   }> = [
     { key: 'executive', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
     { key: 'heatmap', label: 'Heatmap', icon: <Grid3X3 className="w-4 h-4 shrink-0" /> },
     { key: 'spreadsheet', label: 'Spreadsheet', icon: <Table2 className="w-4 h-4 shrink-0" /> },
+    { key: 'tren', label: 'Tren', icon: <TrendingUp className="w-4 h-4 shrink-0" /> },
     { key: 'users', label: 'Pengguna', icon: <Users className="w-4 h-4 shrink-0" /> },
   ];
 
@@ -221,6 +223,16 @@ export const Header: React.FC<HeaderProps> = ({ onOpenLoginModal }) => {
               }`}
             >
               Spreadsheet
+            </button>
+            <button
+              onClick={() => setActiveTab('tren')}
+              className={`px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'tren'
+                  ? 'bg-[#007376]/10 dark:bg-[#06B3BC]/15 text-[#007376] dark:text-[#06B3BC] font-semibold'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-[#007376] dark:hover:text-[#06B3BC] hover:bg-slate-100/80 dark:hover:bg-slate-800/80'
+              }`}
+            >
+              Tren
             </button>
             <button
               onClick={() => setActiveTab('users')}

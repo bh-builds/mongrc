@@ -10,6 +10,9 @@ const HeatmapMatrix = lazy(() =>
 const SpreadsheetGrid = lazy(() =>
   import('./components/SpreadsheetGrid').then((m) => ({ default: m.SpreadsheetGrid }))
 );
+const TrendComparisonView = lazy(() =>
+  import('./components/TrendComparisonView').then((m) => ({ default: m.TrendComparisonView }))
+);
 const UserManagementView = lazy(() =>
   import('./components/UserManagementView').then((m) => ({ default: m.UserManagementView }))
 );
@@ -90,6 +93,7 @@ function MainApp() {
           {activeTab === 'executive' && <ExecutiveDashboard />}
           {activeTab === 'heatmap' && <HeatmapMatrix />}
           {activeTab === 'spreadsheet' && <SpreadsheetGrid />}
+          {activeTab === 'tren' && <TrendComparisonView />}
           {activeTab === 'users' && <UserManagementView />}
         </Suspense>
       </main>

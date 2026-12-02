@@ -159,7 +159,7 @@ function isSameSatkerPeriodRecord(
     (!candPeriod || !wantPeriod || candPeriod === wantPeriod);
 }
 
-export type NavigationTab = 'executive' | 'heatmap' | 'spreadsheet' | 'users';
+export type NavigationTab = 'executive' | 'heatmap' | 'spreadsheet' | 'tren' | 'users';
 
 interface GRCContextType {
   allSatkers: SatkerData[];
