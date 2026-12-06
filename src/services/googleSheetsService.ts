@@ -13,16 +13,16 @@ import {
 } from '../utils/grcCalculations';
 
 export const DEFAULT_APPS_SCRIPT_URL =
-  'https://script.google.com/macros/s/AKfycbwqFCh8G26f0xMUT1Ip9tCV7f_wLtTIyrHXnnNaTu36EjMBLuYcRGUtE9iVjVqPejAVYg/exec';
+  'https://script.google.com/macros/s/AKfycbxOjYQDBugLop6lv9hV9XVkJN72CLDSGLkV41gRw24p9wiZjIO_hejgPzMAGO37eS8G/exec';
 
 const DEPRECATED_APPS_SCRIPT_URLS = new Set([
   'https://script.google.com/macros/s/AKfycbzoZdr-hj50E11OrjXY0y77I9k5v4d5lG3xehu9UQBTyYTwyYlg2cAxuhWjlqf-5iY/exec',
   'https://script.google.com/macros/s/AKfycbyYm43wOWuTZTUGIORPEa80xPbuPYlTrgvXdbNHVjCi3A-j7Zgo34JqBmeGK9uXySS8/exec',
   'https://script.google.com/macros/s/AKfycbwtbnnwlfKzVWUrUrTxllF7-KhLQEtJ1cSPbdnqPc6he7gKnqmp4xdqXi_Jqu8iqvZp/exec',
+  'https://script.google.com/macros/s/AKfycbwqFCh8G26f0xMUT1Ip9tCV7f_wLtTIyrHXnnNaTu36EjMBLuYcRGUtE9iVjVqPejAVYg/exec',
 ]);
 
-const APPS_SCRIPT_STORAGE_KEY = 'mongrc_apps_script_url_v3';
-const LEGACY_STORAGE_KEYS = ['mongrc_storage_url_v2', 'mongrc_apps_script_url_v1'];
+const APPS_SCRIPT_STORAGE_KEY = 'mongrc_apps_script_url_v6';
 
 export const FALLBACK_SHEET_NAMES = {
   data: 'Data',
@@ -44,21 +44,13 @@ export const DEFAULT_APP_CONFIG: AppConfiguration = {
 
 export function getStoredAppsScriptUrl(): string {
   try {
-    const savedV3 = localStorage.getItem(APPS_SCRIPT_STORAGE_KEY)?.trim();
-    if (savedV3 && savedV3.startsWith('https://script.google.com/')) {
-      return savedV3;
-    }
-
-    for (const legacyKey of LEGACY_STORAGE_KEYS) {
-      const legacy = localStorage.getItem(legacyKey)?.trim();
-      if (
-        legacy &&
-        legacy.startsWith('https://script.google.com/') &&
-        !DEPRECATED_APPS_SCRIPT_URLS.has(legacy)
-      ) {
-        localStorage.setItem(APPS_SCRIPT_STORAGE_KEY, legacy);
-        return legacy;
-      }
+    const saved = localStorage.getItem(APPS_SCRIPT_STORAGE_KEY)?.trim();
+    if (
+      saved &&
+      saved.startsWith('https://script.google.com/') &&
+      !DEPRECATED_APPS_SCRIPT_URLS.has(saved)
+    ) {
+      return saved;
     }
   } catch {
     // ignore storage read error
@@ -505,6 +497,45 @@ function extractRowsArrayFromResponse(parsed: unknown): Record<string, unknown>[
   );
 }
 
+const APPS_SCRIPT_FETCH_TIMEOUT_MS = 25000;
+
+async function fetchAppsScript(
+  url: string,
+  init: RequestInit & { signal?: AbortSignal } = {}
+): Promise<Response> {
+  const timeoutController = new AbortController();
+  const timeoutId = globalThis.setTimeout(() => {
+    timeoutController.abort();
+  }, APPS_SCRIPT_FETCH_TIMEOUT_MS);
+
+  const externalSignal = init.signal;
+  const onExternalAbort = () => timeoutController.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      timeoutController.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
+  try {
+    return await fetch(url, {
+      ...init,
+      credentials: 'omit',
+      redirect: 'follow',
+      signal: timeoutController.signal,
+    });
+  } catch (err) {
+    if (timeoutController.signal.aborted && !externalSignal?.aborted) {
+      throw new Error('Koneksi ke endpoint Google Apps Script melebihi batas waktu.');
+    }
+    throw err;
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
+  }
+}
+
 async function fetchRawRowsFromAppsScript(
   url: string,
   sheetName?: string,
@@ -516,7 +547,7 @@ async function fetchRawRowsFromAppsScript(
     ? `${baseUrl}${separator}sheet=${encodeURIComponent(sheetName)}`
     : baseUrl;
 
-  const response = await fetch(targetUrl, {
+  const response = await fetchAppsScript(targetUrl, {
     method: 'GET',
     cache: 'no-store',
     signal,
@@ -538,10 +569,13 @@ async function fetchRawRowsFromAppsScript(
 
   const rowsRaw = extractRowsArrayFromResponse(parsed);
   if (!rowsRaw) {
-    const errMsg =
+    const rawMsg =
       parsed && typeof parsed === 'object' && 'message' in parsed
         ? String((parsed as { message?: unknown }).message)
         : 'Format respons Google Apps Script tidak dikenali.';
+    const errMsg = rawMsg.includes("reading 'getSheetByName'")
+      ? `${rawMsg} — Google Apps Script tidak terikat ke Google Sheet (getActiveSpreadsheet() bernilai null). Buka Google Sheet lalu deploy ulang script dari Ekstensi > Apps Script, atau gunakan SpreadsheetApp.openById('ID_SPREADSHEET').`
+      : rawMsg;
     throw new Error(errMsg);
   }
 
@@ -682,7 +716,7 @@ export async function fetchUsersFromAppsScript(
 ): Promise<FetchUsersResult> {
   const targetUrl = (url || DEFAULT_APPS_SCRIPT_URL).trim();
   const separator = targetUrl.includes('?') ? '&' : '?';
-  const response = await fetch(`${targetUrl}${separator}sheet=Users`, {
+  const response = await fetchAppsScript(`${targetUrl}${separator}sheet=Users`, {
     method: 'GET',
     cache: 'no-store',
     signal,
@@ -752,7 +786,7 @@ async function postToAppsScript(
 ): Promise<AppsScriptWriteResult> {
   const targetUrl = (url || DEFAULT_APPS_SCRIPT_URL).trim();
   try {
-    const response = await fetch(targetUrl, {
+    const response = await fetchAppsScript(targetUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'text/plain;charset=utf-8',
@@ -834,7 +868,7 @@ export async function handleSaveSatker(
     },
   };
 
-  const response = await fetch(targetUrl, {
+  const response = await fetchAppsScript(targetUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify(payload),
@@ -972,7 +1006,7 @@ export async function fetchConfigFromAppsScript(
 ): Promise<FetchConfigResult> {
   const targetUrl = (url || DEFAULT_APPS_SCRIPT_URL).trim();
   const separator = targetUrl.includes('?') ? '&' : '?';
-  const response = await fetch(`${targetUrl}${separator}sheet=Configuration`, {
+  const response = await fetchAppsScript(`${targetUrl}${separator}sheet=Configuration`, {
     method: 'GET',
     cache: 'no-store',
     signal,
@@ -1085,10 +1119,21 @@ export async function saveConfigToAppsScript(
   });
 }
 
-export const APPS_SCRIPT_DO_POST_TEMPLATE = `const CONFIG_SHEET_NAME = 'Configuration';
+export const APPS_SCRIPT_DO_POST_TEMPLATE = `const SPREADSHEET_ID = ''; // Opsional: isi ID Google Sheet jika script dibuat standalone (bukan dari Ekstensi > Apps Script)
+const CONFIG_SHEET_NAME = 'Configuration';
 const DATA_SHEET_NAME = 'Data';
 const SATKER_SHEET_NAME = 'Satker';
 const USERS_SHEET_NAME = 'Users';
+
+function getTargetSpreadsheet() {
+  const ss = SPREADSHEET_ID
+    ? SpreadsheetApp.openById(SPREADSHEET_ID)
+    : SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) {
+    throw new Error('Spreadsheet aktif tidak ditemukan. Buat script via Ekstensi > Apps Script di Google Sheet atau isi SPREADSHEET_ID.');
+  }
+  return ss;
+}
 
 const DEFAULT_CONFIG = {
   app_title: 'MonGRC Ditjen P2',
@@ -1109,7 +1154,7 @@ const USER_HEADERS = [
 ];
 
 function findSheetIgnoreCase(ss, sheetName) {
-  if (!sheetName) return null;
+  if (!ss || !sheetName) return null;
   const exact = ss.getSheetByName(sheetName);
   if (exact) return exact;
   const target = String(sheetName).trim().toLowerCase();
@@ -1183,7 +1228,7 @@ function matchesSatkerPeriodRow(row, headers, targetKode, targetYear, targetPeri
 
 function doGet(e) {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getTargetSpreadsheet();
     const config = getAppConfig(ss);
     const paramSheet = (e && e.parameter && e.parameter.sheet) ? String(e.parameter.sheet).trim() : '';
 
@@ -1242,7 +1287,7 @@ function doPost(e) {
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getTargetSpreadsheet();
     const config = getAppConfig(ss);
     const payload = JSON.parse(e.postData.contents);
     const action = payload.action || 'update';

@@ -181,7 +181,9 @@ export const DatabaseConfigModal: React.FC = () => {
                       ? `Terautentikasi (${currentUser?.role})`
                       : isSheetsLive
                       ? 'Terhubung ke Google Apps Script (Read-Only)'
-                      : 'Menghubungkan ke Google Apps Script...'}
+                      : isSyncingDb
+                      ? 'Menghubungkan ke Google Apps Script...'
+                      : 'Koneksi Google Apps Script Terputus'}
                   </span>
                   <span className="text-slate-300 dark:text-slate-600 hidden sm:inline">·</span>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 break-words min-w-0 tabular-nums">
@@ -229,7 +231,7 @@ export const DatabaseConfigModal: React.FC = () => {
               </div>
             )}
 
-            {isAuthenticated && dbSyncError && (
+            {dbSyncError && (
               <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-start gap-2">

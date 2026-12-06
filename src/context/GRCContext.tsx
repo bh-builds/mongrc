@@ -561,6 +561,8 @@ export const GRCProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   selectedYearRef.current = selectedYear;
   const selectedPeriodRef = useRef(selectedPeriod);
   selectedPeriodRef.current = selectedPeriod;
+  const isSheetsLiveRef = useRef(isSheetsLive);
+  isSheetsLiveRef.current = isSheetsLive;
 
   const markSyncedNow = useCallback(() => {
     setIsSheetsLive(true);
@@ -574,15 +576,22 @@ export const GRCProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const reconcilePeriodSelection = useCallback(
-    (rows: SatkerData[], nextConfig?: Partial<AppConfiguration> | null) => {
+    (
+      rows: SatkerData[],
+      nextConfig?: Partial<AppConfiguration> | null,
+      preferConfigPeriod = false
+    ) => {
       if (rows.length === 0) return;
       const mergedCfg: AppConfiguration = {
         ...appConfigRef.current,
         ...(nextConfig || {}),
       };
-      const curYear = nextConfig?.evaluationYear || selectedYearRef.current || mergedCfg.evaluationYear || '';
-      const curPeriod =
-        nextConfig?.evaluationPeriod || selectedPeriodRef.current || mergedCfg.evaluationPeriod || '';
+      const curYear = preferConfigPeriod
+        ? nextConfig?.evaluationYear || selectedYearRef.current || mergedCfg.evaluationYear || ''
+        : selectedYearRef.current || nextConfig?.evaluationYear || mergedCfg.evaluationYear || '';
+      const curPeriod = preferConfigPeriod
+        ? nextConfig?.evaluationPeriod || selectedPeriodRef.current || mergedCfg.evaluationPeriod || ''
+        : selectedPeriodRef.current || nextConfig?.evaluationPeriod || mergedCfg.evaluationPeriod || '';
 
       const matchingCurrent = filterSatkersByPeriod(
         rows,
@@ -592,8 +601,10 @@ export const GRCProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         mergedCfg.evaluationPeriod
       );
       if (matchingCurrent.length > 0) {
-        if (nextConfig?.evaluationYear) setSelectedYearState(nextConfig.evaluationYear);
-        if (nextConfig?.evaluationPeriod) setSelectedPeriodState(nextConfig.evaluationPeriod);
+        if (preferConfigPeriod) {
+          if (nextConfig?.evaluationYear) setSelectedYearState(nextConfig.evaluationYear);
+          if (nextConfig?.evaluationPeriod) setSelectedPeriodState(nextConfig.evaluationPeriod);
+        }
         return;
       }
 
@@ -724,7 +735,10 @@ export const GRCProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const refreshFromSpreadsheet = useCallback(
-    async (targetUrl?: string): Promise<boolean> => {
+    async (
+      targetUrl?: string,
+      options?: { preferConfigPeriod?: boolean }
+    ): Promise<boolean> => {
       const urlToFetch = (targetUrl || appsScriptUrl || DEFAULT_APPS_SCRIPT_URL).trim();
       fetchAbortRef.current?.abort();
       const controller = new AbortController();
@@ -739,12 +753,30 @@ export const GRCProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           fallbackMasterMap.set(kode, master);
         }
 
-        const result = await fetchRelationalSatkersFromAppsScript(
-          urlToFetch,
-          appConfigRef.current,
-          fallbackMasterMap,
-          controller.signal
-        );
+        const runFetch = async (endpoint: string) =>
+          fetchRelationalSatkersFromAppsScript(
+            endpoint,
+            appConfigRef.current,
+            fallbackMasterMap,
+            controller.signal
+          );
+
+        let result;
+        try {
+          result = await runFetch(urlToFetch);
+        } catch (primaryErr) {
+          if ((primaryErr as { name?: string })?.name === 'AbortError' || controller.signal.aborted) {
+            throw primaryErr;
+          }
+          if (!targetUrl && urlToFetch !== DEFAULT_APPS_SCRIPT_URL) {
+            result = await runFetch(DEFAULT_APPS_SCRIPT_URL);
+            const resetUrl = setStoredAppsScriptUrl(DEFAULT_APPS_SCRIPT_URL);
+            setAppsScriptUrl(resetUrl);
+          } else {
+            throw primaryErr;
+          }
+        }
+
         if (controller.signal.aborted) return false;
 
         if (result.satkerSheetSupported) {
@@ -759,12 +791,14 @@ export const GRCProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
         setAllSatkers(result.satkers);
-        reconcilePeriodSelection(result.satkers);
+        reconcilePeriodSelection(result.satkers, undefined, Boolean(options?.preferConfigPeriod));
         setDbSyncError(null);
         markSyncedNow();
         return true;
       } catch (err) {
-        if ((err as { name?: string })?.name === 'AbortError') return false;
+        if ((err as { name?: string })?.name === 'AbortError' || controller.signal.aborted) {
+          return false;
+        }
         setIsSheetsLive(false);
         setIsSatkerSheetLive(false);
         setDbSyncError(
@@ -783,7 +817,10 @@ export const GRCProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const refreshConfigFromSpreadsheet = useCallback(
-    async (targetUrl?: string): Promise<boolean> => {
+    async (
+      targetUrl?: string,
+      options?: { preferConfigPeriod?: boolean }
+    ): Promise<boolean> => {
       const urlToFetch = (targetUrl || appsScriptUrl || DEFAULT_APPS_SCRIPT_URL).trim();
       configAbortRef.current?.abort();
       const controller = new AbortController();
@@ -803,15 +840,23 @@ export const GRCProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setIsConfigSheetLive(true);
 
         if (res.config && activeSavesRef.current === 0) {
-          setAppConfig((prev) => ({
-            ...prev,
+          const mergedConfig: AppConfiguration = {
+            ...appConfigRef.current,
             ...res.config,
-          }));
-          reconcilePeriodSelection(allSatkersRef.current, res.config);
+          };
+          appConfigRef.current = mergedConfig;
+          setAppConfig(mergedConfig);
+          reconcilePeriodSelection(
+            allSatkersRef.current,
+            res.config,
+            Boolean(options?.preferConfigPeriod)
+          );
         }
         return true;
       } catch (err) {
-        if ((err as { name?: string })?.name === 'AbortError') return false;
+        if ((err as { name?: string })?.name === 'AbortError' || controller.signal.aborted) {
+          return false;
+        }
         setIsConfigSheetLive(false);
         return false;
       }
@@ -819,11 +864,51 @@ export const GRCProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [appsScriptUrl, reconcilePeriodSelection]
   );
 
-  // Periodic background refresh via Apps Script when live & idle
+  // Always connect to endpoint on initial web load (even when logged out),
+  // with fast startup retries and periodic background sync.
   useEffect(() => {
-    void refreshFromSpreadsheet(appsScriptUrl);
-    void refreshUsersFromSpreadsheet(appsScriptUrl);
-    void refreshConfigFromSpreadsheet(appsScriptUrl);
+    let isCancelled = false;
+    let retryTimeoutId: number | null = null;
+    const startupRetryDelays = [2000, 5000, 10000];
+
+    const connectOnStartup = async (retryIndex = 0) => {
+      if (isCancelled) return;
+      if (retryIndex === 0) {
+        setDbSyncError(null);
+        await refreshConfigFromSpreadsheet(appsScriptUrl, { preferConfigPeriod: true });
+      }
+      if (isCancelled) return;
+
+      const [dataConnected] = await Promise.all([
+        refreshFromSpreadsheet(appsScriptUrl, { preferConfigPeriod: true }),
+        refreshUsersFromSpreadsheet(appsScriptUrl),
+      ]);
+
+      if (!dataConnected && !isCancelled && retryIndex < startupRetryDelays.length) {
+        const delayMs = startupRetryDelays[retryIndex];
+        retryTimeoutId = window.setTimeout(() => {
+          void connectOnStartup(retryIndex + 1);
+        }, delayMs);
+      }
+    };
+
+    void connectOnStartup(0);
+
+    const handleReconnectIfOffline = () => {
+      if (
+        !isCancelled &&
+        !isSheetsLiveRef.current &&
+        activeSavesRef.current === 0 &&
+        (typeof document === 'undefined' || !document.hidden)
+      ) {
+        void refreshConfigFromSpreadsheet(appsScriptUrl);
+        void refreshFromSpreadsheet(appsScriptUrl);
+        void refreshUsersFromSpreadsheet(appsScriptUrl);
+      }
+    };
+
+    window.addEventListener('online', handleReconnectIfOffline);
+    document.addEventListener('visibilitychange', handleReconnectIfOffline);
 
     const intervalId = window.setInterval(() => {
       if (
@@ -837,6 +922,12 @@ export const GRCProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }, 30000);
 
     return () => {
+      isCancelled = true;
+      if (retryTimeoutId !== null) {
+        window.clearTimeout(retryTimeoutId);
+      }
+      window.removeEventListener('online', handleReconnectIfOffline);
+      document.removeEventListener('visibilitychange', handleReconnectIfOffline);
       window.clearInterval(intervalId);
       fetchAbortRef.current?.abort();
       usersAbortRef.current?.abort();
@@ -995,6 +1086,10 @@ export const GRCProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const logout = () => {
     setDbSyncError(null);
     setCurrentUser(PUBLIC_VIEWER_USER);
+    if (!isSheetsLiveRef.current) {
+      void refreshFromSpreadsheet(appsScriptUrl);
+      void refreshConfigFromSpreadsheet(appsScriptUrl);
+    }
   };
 
   const updateAppConfiguration = async (

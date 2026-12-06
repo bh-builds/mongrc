@@ -329,7 +329,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenLoginModal }) => {
                   }`}
                 />
                 <span className="hidden xl:inline">
-                  {isSheetsLive ? 'Online' : 'Offline'}
+                  {isSheetsLive ? 'Online' : isSyncingDb ? 'Menghubungkan...' : 'Offline'}
                 </span>
                 <span
                   className={`w-2 h-2 rounded-full ${
@@ -616,7 +616,9 @@ export const Header: React.FC<HeaderProps> = ({ onOpenLoginModal }) => {
                       <span>Apps Script &amp; Config</span>
                     </span>
                     <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                      <span>{isSheetsLive ? 'Online' : 'Offline'}</span>
+                      <span>
+                        {isSheetsLive ? 'Online' : isSyncingDb ? 'Menghubungkan...' : 'Offline'}
+                      </span>
                       <span
                         className={`w-2 h-2 rounded-full ${
                           isSyncingDb
