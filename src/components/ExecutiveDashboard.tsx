@@ -393,7 +393,7 @@ export const ExecutiveDashboard: React.FC = () => {
       {/* Main Grid: Radar Comparison on Left, Systemic Highlights on Right */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column (7 cols): Radar Multi-Dimensional Comparison */}
-        <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-5 sm:p-6">
+        <div className="lg:col-span-7 min-w-0 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-4 sm:p-6 overflow-hidden">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
@@ -444,7 +444,7 @@ export const ExecutiveDashboard: React.FC = () => {
           </div>
 
           {/* SVG Radar Chart component */}
-          <div className="pt-4 flex justify-center">
+          <div className="pt-4 w-full min-w-0 flex justify-center">
             {primarySatker ? (
               <RadarChart
                 primarySatker={primarySatker}

@@ -237,11 +237,11 @@ export const SatkerDetailDrawer: React.FC = () => {
         </div>
 
         {/* Drawer Scrollable Content */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 space-y-6 custom-scrollbar">
           {/* PROFILE & RADAR ANALYSIS */}
-          <div className="space-y-6">
+          <div className="space-y-6 min-w-0">
               {/* Radar visualization */}
-              <div className="bg-slate-50/70 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-200/90 dark:border-slate-800 flex justify-center">
+              <div className="bg-slate-50/70 dark:bg-slate-950/60 p-3 sm:p-4 rounded-xl border border-slate-200/90 dark:border-slate-800 w-full min-w-0 flex justify-center overflow-hidden">
                 <RadarChart
                   primarySatker={previewSatker}
                   nationalAverages={summaryStats.pAverages}
