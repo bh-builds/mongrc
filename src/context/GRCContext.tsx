@@ -32,7 +32,6 @@ import {
   fetchConfigFromAppsScript,
   fetchRelationalSatkersFromAppsScript,
   fetchUsersFromAppsScript,
-  getStoredAppsScriptUrl,
   handleCreateUserInAppsScript,
   handleDeleteUserInAppsScript,
   handleUpdateUserInAppsScript,
@@ -41,7 +40,6 @@ import {
   recordUserLoginInAppsScript,
   saveConfigToAppsScript,
   serializeUserToSheetAccount,
-  setStoredAppsScriptUrl,
   syncUsersToAppsScript,
 } from '../services/googleSheetsService';
 
@@ -247,8 +245,6 @@ interface GRCContextType {
   configSheetUnsupported: boolean;
   refreshConfigFromSpreadsheet: () => Promise<boolean>;
   appsScriptUrl: string;
-  updateAppsScriptUrl: (url: string) => Promise<{ success: boolean; error?: string }>;
-  resetAppsScriptUrlToDefault: () => Promise<{ success: boolean; error?: string }>;
   isSheetsLive: boolean;
   isSatkerSheetLive: boolean;
   satkerSheetUnsupported: boolean;
@@ -518,8 +514,8 @@ export const GRCProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return BASELINE_SATKERS;
   }, [satkers, allSatkers]);
 
-  // Google Apps Script Endpoint State
-  const [appsScriptUrl, setAppsScriptUrl] = useState<string>(() => getStoredAppsScriptUrl());
+  // Google Apps Script Endpoint (locked strictly to default endpoint)
+  const appsScriptUrl = DEFAULT_APPS_SCRIPT_URL;
 
   const [isSheetsLive, setIsSheetsLive] = useState(false);
   const [isSatkerSheetLive, setIsSatkerSheetLive] = useState(false);
@@ -753,29 +749,12 @@ export const GRCProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           fallbackMasterMap.set(kode, master);
         }
 
-        const runFetch = async (endpoint: string) =>
-          fetchRelationalSatkersFromAppsScript(
-            endpoint,
-            appConfigRef.current,
-            fallbackMasterMap,
-            controller.signal
-          );
-
-        let result;
-        try {
-          result = await runFetch(urlToFetch);
-        } catch (primaryErr) {
-          if ((primaryErr as { name?: string })?.name === 'AbortError' || controller.signal.aborted) {
-            throw primaryErr;
-          }
-          if (!targetUrl && urlToFetch !== DEFAULT_APPS_SCRIPT_URL) {
-            result = await runFetch(DEFAULT_APPS_SCRIPT_URL);
-            const resetUrl = setStoredAppsScriptUrl(DEFAULT_APPS_SCRIPT_URL);
-            setAppsScriptUrl(resetUrl);
-          } else {
-            throw primaryErr;
-          }
-        }
+        const result = await fetchRelationalSatkersFromAppsScript(
+          urlToFetch,
+          appConfigRef.current,
+          fallbackMasterMap,
+          controller.signal
+        );
 
         if (controller.signal.aborted) return false;
 
@@ -939,41 +918,6 @@ export const GRCProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     refreshUsersFromSpreadsheet,
     refreshConfigFromSpreadsheet,
   ]);
-
-  const updateAppsScriptUrl = async (
-    url: string
-  ): Promise<{ success: boolean; error?: string }> => {
-    const clean = url.trim();
-    if (!clean.startsWith('https://script.google.com/')) {
-      return {
-        success: false,
-        error:
-          'URL harus berupa endpoint Web App Google Apps Script (https://script.google.com/...).',
-      };
-    }
-
-    const stored = setStoredAppsScriptUrl(clean);
-    setAppsScriptUrl(stored);
-    setDoPostMissing(false);
-    setDbSyncError(null);
-
-    const [dataOk] = await Promise.all([
-      refreshFromSpreadsheet(stored),
-      refreshUsersFromSpreadsheet(stored),
-      refreshConfigFromSpreadsheet(stored),
-    ]);
-    if (!dataOk) {
-      return {
-        success: false,
-        error: 'URL disimpan, namun gagal mengambil data JSON dari Google Apps Script.',
-      };
-    }
-    return { success: true };
-  };
-
-  const resetAppsScriptUrlToDefault = async () => {
-    return updateAppsScriptUrl(DEFAULT_APPS_SCRIPT_URL);
-  };
 
   const syncLocalStateToDatabase = async (): Promise<{ success: boolean; error?: string }> => {
     if (!currentUser || currentUser.role !== 'Admin') {
@@ -1832,8 +1776,6 @@ export const GRCProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         configSheetUnsupported,
         refreshConfigFromSpreadsheet,
         appsScriptUrl,
-        updateAppsScriptUrl,
-        resetAppsScriptUrlToDefault,
         isSheetsLive,
         isSatkerSheetLive,
         satkerSheetUnsupported,

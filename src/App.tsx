@@ -40,7 +40,6 @@ function ViewFallback() {
 function MainApp() {
   const {
     activeTab,
-    satkers,
     isAuthenticated,
     dbSyncError,
     clearDbSyncError,
@@ -120,8 +119,6 @@ function MainApp() {
 
           <div className="flex items-center gap-4 tabular-nums">
             <span>Ditjen Penanggulangan Penyakit</span>
-            <span className="text-slate-300 dark:text-slate-700">·</span>
-            <span className="font-medium text-slate-700 dark:text-slate-300">{satkers.length} Satker Terdaftar</span>
           </div>
         </div>
       </footer>

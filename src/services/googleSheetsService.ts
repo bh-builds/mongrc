@@ -15,15 +15,6 @@ import {
 export const DEFAULT_APPS_SCRIPT_URL =
   'https://script.google.com/macros/s/AKfycbxOjYQDBugLop6lv9hV9XVkJN72CLDSGLkV41gRw24p9wiZjIO_hejgPzMAGO37eS8G/exec';
 
-const DEPRECATED_APPS_SCRIPT_URLS = new Set([
-  'https://script.google.com/macros/s/AKfycbzoZdr-hj50E11OrjXY0y77I9k5v4d5lG3xehu9UQBTyYTwyYlg2cAxuhWjlqf-5iY/exec',
-  'https://script.google.com/macros/s/AKfycbyYm43wOWuTZTUGIORPEa80xPbuPYlTrgvXdbNHVjCi3A-j7Zgo34JqBmeGK9uXySS8/exec',
-  'https://script.google.com/macros/s/AKfycbwtbnnwlfKzVWUrUrTxllF7-KhLQEtJ1cSPbdnqPc6he7gKnqmp4xdqXi_Jqu8iqvZp/exec',
-  'https://script.google.com/macros/s/AKfycbwqFCh8G26f0xMUT1Ip9tCV7f_wLtTIyrHXnnNaTu36EjMBLuYcRGUtE9iVjVqPejAVYg/exec',
-]);
-
-const APPS_SCRIPT_STORAGE_KEY = 'mongrc_apps_script_url_v6';
-
 export const FALLBACK_SHEET_NAMES = {
   data: 'Data',
   satker: 'Satker',
@@ -43,29 +34,7 @@ export const DEFAULT_APP_CONFIG: AppConfiguration = {
 };
 
 export function getStoredAppsScriptUrl(): string {
-  try {
-    const saved = localStorage.getItem(APPS_SCRIPT_STORAGE_KEY)?.trim();
-    if (
-      saved &&
-      saved.startsWith('https://script.google.com/') &&
-      !DEPRECATED_APPS_SCRIPT_URLS.has(saved)
-    ) {
-      return saved;
-    }
-  } catch {
-    // ignore storage read error
-  }
   return DEFAULT_APPS_SCRIPT_URL;
-}
-
-export function setStoredAppsScriptUrl(url: string): string {
-  const clean = url.trim() || DEFAULT_APPS_SCRIPT_URL;
-  try {
-    localStorage.setItem(APPS_SCRIPT_STORAGE_KEY, clean);
-  } catch {
-    // ignore storage write error
-  }
-  return clean;
 }
 
 export interface SatkerMasterRow extends Record<string, unknown> {

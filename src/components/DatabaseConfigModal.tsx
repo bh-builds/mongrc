@@ -3,7 +3,6 @@ import { useGRC } from '../context/GRCContext';
 import {
   APPS_SCRIPT_DO_POST_TEMPLATE,
   DEFAULT_APP_CONFIG,
-  DEFAULT_APPS_SCRIPT_URL,
 } from '../services/googleSheetsService';
 import {
   Database,
@@ -15,10 +14,8 @@ import {
   Settings,
   Users,
   BarChart3,
-  Link2,
   Copy,
   Check,
-  RotateCcw,
   RefreshCw,
 } from 'lucide-react';
 
@@ -39,9 +36,6 @@ export const DatabaseConfigModal: React.FC = () => {
     updateAppConfiguration,
     isConfigSheetLive,
     configSheetUnsupported,
-    appsScriptUrl,
-    updateAppsScriptUrl,
-    resetAppsScriptUrlToDefault,
     refreshFromSpreadsheet,
     satkers,
     users,
@@ -56,9 +50,7 @@ export const DatabaseConfigModal: React.FC = () => {
     appConfig.evaluationPeriod || DEFAULT_APP_CONFIG.evaluationPeriod
   );
   const [editLocked, setEditLocked] = useState(appConfig.spreadsheetEditLocked);
-  const [appsScriptUrlInput, setAppsScriptUrlInput] = useState(appsScriptUrl);
   const [savedNotice, setSavedNotice] = useState<{ syncedToSheet: boolean; text: string } | null>(null);
-  const [actionNotice, setActionNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [showTemplate, setShowTemplate] = useState(false);
   const [showConfigTemplate, setShowConfigTemplate] = useState(false);
   const [copiedTemplate, setCopiedTemplate] = useState(false);
@@ -71,11 +63,9 @@ export const DatabaseConfigModal: React.FC = () => {
       setEvaluationYear(appConfig.evaluationYear || DEFAULT_APP_CONFIG.evaluationYear || '');
       setEvaluationPeriod(appConfig.evaluationPeriod || DEFAULT_APP_CONFIG.evaluationPeriod);
       setEditLocked(appConfig.spreadsheetEditLocked);
-      setAppsScriptUrlInput(appsScriptUrl);
       setSavedNotice(null);
-      setActionNotice(null);
     }
-  }, [isDatabaseModalOpen, appConfig, appsScriptUrl]);
+  }, [isDatabaseModalOpen, appConfig]);
 
   if (!isDatabaseModalOpen) return null;
 
@@ -95,34 +85,6 @@ export const DatabaseConfigModal: React.FC = () => {
           : 'Konfigurasi tersimpan lokal di browser.',
       });
       setTimeout(() => setSavedNotice(null), 4000);
-    }
-  };
-
-  const handleSaveUrl = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setActionNotice(null);
-    const res = await updateAppsScriptUrl(appsScriptUrlInput);
-    if (res.success) {
-      setActionNotice({
-        ok: true,
-        text: 'Endpoint Google Apps Script berhasil disimpan dan data telah dimuat ulang.',
-      });
-    } else if (res.error) {
-      setActionNotice({ ok: false, text: res.error });
-    }
-  };
-
-  const handleResetUrl = async () => {
-    setActionNotice(null);
-    const res = await resetAppsScriptUrlToDefault();
-    setAppsScriptUrlInput(DEFAULT_APPS_SCRIPT_URL);
-    if (res.success) {
-      setActionNotice({
-        ok: true,
-        text: 'Endpoint Google Apps Script dikembalikan ke URL default dan data telah dimuat ulang.',
-      });
-    } else if (res.error) {
-      setActionNotice({ ok: false, text: res.error });
     }
   };
 
@@ -211,25 +173,6 @@ export const DatabaseConfigModal: React.FC = () => {
                 <span>Muat Ulang</span>
               </button>
             </div>
-
-            {actionNotice && (
-              <div
-                className={`p-3 rounded-lg border flex items-start justify-between gap-2 ${
-                  actionNotice.ok
-                    ? 'bg-[#43B178]/10 dark:bg-[#43B178]/15 border-[#43B178]/30 text-[#1b6e43] dark:text-[#43B178]'
-                    : 'bg-[#E4872D]/10 dark:bg-[#E4872D]/15 border-[#E4872D]/30 text-[#9e4f07] dark:text-[#E4872D]'
-                }`}
-              >
-                <span>{actionNotice.text}</span>
-                <button
-                  type="button"
-                  onClick={() => setActionNotice(null)}
-                  className="hover:underline shrink-0 cursor-pointer"
-                >
-                  Tutup
-                </button>
-              </div>
-            )}
 
             {dbSyncError && (
               <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 space-y-2">
@@ -324,47 +267,6 @@ export const DatabaseConfigModal: React.FC = () => {
               )}
             </div>
           </div>
-
-          {/* Apps Script Endpoint Configuration (Admin only) */}
-          {isAdmin && (
-            <form
-              onSubmit={handleSaveUrl}
-              className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 text-xs">
-                  <Link2 className="w-4 h-4 text-[#007376] dark:text-[#16AF97]" />
-                  <span>Endpoint Web App Google Apps Script</span>
-                </h4>
-                <button
-                  type="button"
-                  onClick={() => void handleResetUrl()}
-                  disabled={isSyncingDb}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-[#007376] dark:text-slate-400 dark:hover:text-[#06B3BC] cursor-pointer transition-colors"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>Reset URL Default</span>
-                </button>
-              </div>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="url"
-                  required
-                  value={appsScriptUrlInput}
-                  onChange={(e) => setAppsScriptUrlInput(e.target.value)}
-                  placeholder="https://script.google.com/macros/s/.../exec"
-                  className="flex-1 px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-[#007376] dark:focus:ring-[#06B3BC]"
-                />
-                <button
-                  type="submit"
-                  disabled={isSyncingDb}
-                  className="px-3.5 py-2 rounded-lg bg-[#007376] hover:bg-[#005d60] dark:bg-[#007376] dark:hover:bg-[#16AF97] dark:hover:text-slate-950 text-white font-semibold transition-colors disabled:opacity-50 shrink-0 cursor-pointer"
-                >
-                  Terapkan Endpoint
-                </button>
-              </div>
-            </form>
-          )}
 
           {/* System Configuration Form */}
           <form onSubmit={handleSaveConfig} className="space-y-4">
@@ -470,14 +372,14 @@ export const DatabaseConfigModal: React.FC = () => {
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
+            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex items-start sm:items-center gap-2.5 min-w-0">
                 {editLocked ? (
-                  <Lock className="w-4 h-4 text-[#E4872D] shrink-0" />
+                  <Lock className="w-4 h-4 text-[#E4872D] shrink-0 mt-0.5 sm:mt-0" />
                 ) : (
-                  <Unlock className="w-4 h-4 text-[#1f7a4c] dark:text-[#43B178] shrink-0" />
+                  <Unlock className="w-4 h-4 text-[#1f7a4c] dark:text-[#43B178] shrink-0 mt-0.5 sm:mt-0" />
                 )}
-                <div>
+                <div className="min-w-0">
                   <div className="font-semibold text-slate-900 dark:text-slate-100">
                     Kunci Pengeditan Grid Spreadsheet
                   </div>
@@ -490,7 +392,7 @@ export const DatabaseConfigModal: React.FC = () => {
                 type="button"
                 disabled={!isAdmin}
                 onClick={() => setEditLocked((prev) => !prev)}
-                className={`px-3 py-1.5 rounded-lg font-semibold border transition-colors shrink-0 ${
+                className={`w-full sm:w-auto text-center px-3 py-2 sm:py-1.5 rounded-lg font-semibold border transition-colors shrink-0 ${
                   editLocked
                     ? 'bg-[#E4872D]/12 dark:bg-[#E4872D]/15 text-[#9e4f07] dark:text-[#E4872D] border-[#E4872D]/35'
                     : 'bg-[#43B178]/12 dark:bg-[#43B178]/15 text-[#1b6e43] dark:text-[#43B178] border-[#43B178]/35'
