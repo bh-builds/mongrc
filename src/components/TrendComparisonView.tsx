@@ -20,6 +20,7 @@ import {
   RotateCcw,
   ChevronDown,
   Check,
+  Trophy,
 } from 'lucide-react';
 
 type ScopeType = 'all' | 'class' | 'satker';
@@ -519,6 +520,89 @@ export const TrendComparisonView: React.FC = () => {
     Math.max(0, periodBuckets.length - 1),
     hoveredPeriodIdx ?? pinnedPeriodIdx ?? latestPopulatedIdx
   );
+
+  const topPerformersByPeriod = useMemo(() => {
+    let prevRankByNo: Map<number, number> | null = null;
+    let prevScoreByNo: Map<number, number> | null = null;
+    let prevShortLabel: string | null = null;
+
+    const groups: Array<{
+      key: string;
+      bucketIdx: number;
+      fullLabel: string;
+      shortLabel: string;
+      scoredCount: number;
+      prevPeriodLabel: string | null;
+      items: Array<{
+        rank: number;
+        satker: SatkerData;
+        score: number;
+        category: string;
+        scoreDelta: number | null;
+        rankDelta: number | null;
+        isNewToData: boolean;
+      }>;
+    }> = [];
+
+    periodBuckets.forEach((bucket, bucketIdx) => {
+      const scopedRows =
+        scopeType === 'class'
+          ? bucket.rows.filter((s) => {
+              const cat = s.category === 'Direktorat' ? 'Pusat' : s.category;
+              return cat === selectedUnitClass;
+            })
+          : bucket.rows;
+
+      const ranked = scopedRows
+        .filter((s) => isValidNumericScore(s.average))
+        .sort(
+          (a, b) =>
+            (b.average as number) - (a.average as number) || a.no - b.no
+        );
+
+      if (ranked.length === 0) return;
+
+      const currRankByNo = new Map<number, number>();
+      const currScoreByNo = new Map<number, number>();
+      ranked.forEach((s, idx) => {
+        currRankByNo.set(s.no, idx + 1);
+        currScoreByNo.set(s.no, s.average as number);
+      });
+
+      const top5 = ranked.slice(0, 5).map((s, idx) => {
+        const rank = idx + 1;
+        const score = s.average as number;
+        const prevRank = prevRankByNo?.get(s.no);
+        const prevScore = prevScoreByNo?.get(s.no);
+        const hasPrev = prevRank !== undefined && prevScore !== undefined;
+        return {
+          rank,
+          satker: s,
+          score,
+          category: s.category === 'Direktorat' ? 'Pusat' : s.category,
+          scoreDelta: hasPrev ? round2(score - prevScore) : null,
+          rankDelta: hasPrev ? prevRank - rank : null,
+          isNewToData: prevRankByNo !== null && !hasPrev,
+        };
+      });
+
+      groups.push({
+        key: bucket.key,
+        bucketIdx,
+        fullLabel: bucket.fullLabel,
+        shortLabel: bucket.shortLabel,
+        scoredCount: ranked.length,
+        prevPeriodLabel: prevShortLabel,
+        items: top5,
+      });
+
+      prevRankByNo = currRankByNo;
+      prevScoreByNo = currScoreByNo;
+      prevShortLabel = bucket.shortLabel;
+    });
+
+    return groups;
+  }, [periodBuckets, scopeType, selectedUnitClass]);
 
   const toggleSeriesVisibility = (id: string) => {
     setHiddenSeriesIds((prev) => {
@@ -1521,6 +1605,159 @@ export const TrendComparisonView: React.FC = () => {
               </table>
             </div>
           </div>
+
+          {/* Top 5 Performers Per Period */}
+          {topPerformersByPeriod.length > 0 && (
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div className="p-5 sm:p-6 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div className="flex items-start gap-2.5">
+                  <div className="p-1.5 rounded-lg bg-[#007376]/10 dark:bg-[#06B3BC]/15 text-[#007376] dark:text-[#06B3BC] shrink-0 mt-0.5">
+                    <Trophy className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                      Top 5 Performer per Periode
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      {scopeType === 'class'
+                        ? `Peringkat 5 besar Kelas Unit ${selectedUnitClass} di setiap periode. Klik nama Satker untuk melihat trennya.`
+                        : scopeType === 'satker'
+                        ? `Peringkat 5 besar seluruh Satker di setiap periode (Satker terpilih disorot). Klik nama Satker untuk berpindah.`
+                        : `Peringkat 5 besar seluruh Satker berdasarkan skor komposit di setiap periode. Klik nama Satker untuk melihat trennya.`}
+                    </p>
+                  </div>
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">
+                  Urutan: Skor Komposit (0–100)
+                </div>
+              </div>
+
+              <div className="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {topPerformersByPeriod.map((group) => {
+                  const isHighlightedPeriod = group.bucketIdx === activePeriodIdx;
+                  return (
+                    <div
+                      key={`top5-${group.key}`}
+                      className={`rounded-lg border overflow-hidden flex flex-col transition-colors ${
+                        isHighlightedPeriod
+                          ? 'border-[#007376]/45 dark:border-[#06B3BC]/45'
+                          : 'border-slate-200 dark:border-slate-700/80'
+                      }`}
+                    >
+                      <div
+                        className={`px-3.5 py-2.5 border-b flex items-center justify-between gap-2 ${
+                          isHighlightedPeriod
+                            ? 'bg-[#007376]/8 dark:bg-[#06B3BC]/12 border-[#007376]/20 dark:border-[#06B3BC]/25'
+                            : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700/80'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div
+                            className={`text-xs font-bold truncate ${
+                              isHighlightedPeriod
+                                ? 'text-[#007376] dark:text-[#06B3BC]'
+                                : 'text-slate-900 dark:text-slate-100'
+                            }`}
+                          >
+                            {group.fullLabel}
+                          </div>
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums whitespace-nowrap shrink-0">
+                          {group.scoredCount} satker
+                        </div>
+                      </div>
+
+                      <div className="divide-y divide-slate-200/70 dark:divide-slate-700/70 bg-white dark:bg-slate-900 flex-1">
+                        {group.items.map((item) => {
+                          const isSelectedSatker =
+                            scopeType === 'satker' && selectedSatkerNo === item.satker.no;
+                          const rankColorClass =
+                            item.rank === 1
+                              ? 'text-[#007376] dark:text-[#06B3BC] font-extrabold'
+                              : item.rank <= 3
+                              ? 'text-slate-800 dark:text-slate-100 font-bold'
+                              : 'text-slate-500 dark:text-slate-400 font-semibold';
+
+                          const hasScoreDelta = isValidNumericScore(item.scoreDelta);
+                          const scoreDeltaClass = !hasScoreDelta
+                            ? 'text-slate-400 dark:text-slate-500'
+                            : item.scoreDelta! > 0
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : item.scoreDelta! < 0
+                            ? 'text-rose-700 dark:text-rose-400'
+                            : 'text-slate-500 dark:text-slate-400';
+
+                          return (
+                            <button
+                              key={`${group.key}-satker-${item.satker.no}`}
+                              type="button"
+                              onClick={() => {
+                                setScopeType('satker');
+                                setSelectedSatkerNo(item.satker.no);
+                              }}
+                              className={`w-full px-3.5 py-2.5 flex items-center gap-3 text-left transition-colors cursor-pointer ${
+                                isSelectedSatker
+                                  ? 'bg-[#007376]/8 dark:bg-[#06B3BC]/12'
+                                  : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                              }`}
+                              title={`Lihat tren ${item.satker.unitKerja}`}
+                            >
+                              <span
+                                className={`w-5 text-center text-xs font-mono tabular-nums shrink-0 ${rankColorClass}`}
+                              >
+                                {item.rank}
+                              </span>
+
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                                  {item.satker.satker}
+                                </div>
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 min-w-0">
+                                  <span className="truncate">{item.category}</span>
+                                  {hasScoreDelta && (
+                                    <>
+                                      <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+                                      <span className={`font-mono tabular-nums whitespace-nowrap shrink-0 ${scoreDeltaClass}`}>
+                                        {item.scoreDelta! > 0 ? '+' : ''}
+                                        {formatNumber(item.scoreDelta, 2)}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="text-right font-mono tabular-nums shrink-0">
+                                <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                                  {formatNumber(item.score, 2)}
+                                </div>
+                                <div className="text-[10px] leading-tight mt-0.5">
+                                  {item.isNewToData ? (
+                                    <span className="text-slate-400 dark:text-slate-500">Baru</span>
+                                  ) : item.rankDelta === null ? (
+                                    <span className="text-slate-400 dark:text-slate-500">Basis</span>
+                                  ) : item.rankDelta > 0 ? (
+                                    <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                                      ▲{item.rankDelta}
+                                    </span>
+                                  ) : item.rankDelta < 0 ? (
+                                    <span className="text-rose-700 dark:text-rose-400 font-semibold">
+                                      ▼{Math.abs(item.rankDelta)}
+                                    </span>
+                                  ) : (
+                                    <span className="text-slate-400 dark:text-slate-500">—</span>
+                                  )}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>
